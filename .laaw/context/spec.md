@@ -1,7 +1,7 @@
 ## Resume
 - Covers: Implementation spec for ssvs — design decisions, invariants, config schema, command contracts, edge cases, acceptance criteria
 - Entry points: architecture.md (layout + commands), project.md (mission + stack)
-- State: Design spec complete; config + symlink + init foundations implemented (`ssvs/config.py`, `ssvs/symlink.py`, `ssvs/init.py`); CLI pending
+- State: Design spec complete; config + symlink + init + CLI implemented (`ssvs/cli.py`; `register` and `init` commands); `list` / `use` / `unregister` / `current` pending
 
 ## Purpose
 
@@ -41,7 +41,7 @@ ssvs is a dependency-free Python CLI that switches between locally downloaded so
 
 Each command validates before mutating and fails loudly with a clear message; none silently half-applies.
 
-- **register** — folder must exist and not already be registered to another program; writes config, symlinks the latest version (or asks which), regenerates `init.bash`.
+- **register** — folder must exist and the program must not already be registered; takes an optional `--bin-path` (default `.`); writes config and regenerates `init.bash`; creates no symlink (`use` activates).
 - **list** — read-only; never mutates.
 - **use** — version must be an existing dir; resolved `bin_path` must exist and contain ≥1 executable; flips the symlink atomically, updates `current`, regenerates `init.bash`, lists exposed executables.
 - **unregister** — removes config + symlink, regenerates `init.bash`.
@@ -52,7 +52,7 @@ Each command validates before mutating and fails loudly with a clear message; no
 - Dangling symlink when no version is active (right after register with no versions, or before first `use`).
 - Config and symlink disagreeing on `current` — config wins; optionally warn.
 - Corrupt or missing config file — report clearly, do not crash.
-- Re-registering the same program with a different folder — refuse.
+- Re-registering an already-registered program — refuse (point to `unregister`).
 - Re-sourcing `init.bash` must not duplicate PATH entries (pathmunge dedupe).
 - Folder moved or renamed after registration — surface the broken path on the next `use` / `list`.
 

@@ -1,7 +1,7 @@
 ## Resume
 - Covers: Mission and tech stack of ssvs
-- Entry points: the `ssvs` CLI (planned); `ssvs/config.py`, `ssvs/symlink.py`, `ssvs/init.py` (implemented)
-- State: Design settled; config + symlink + init foundations implemented; CLI pending
+- Entry points: the `ssvs` CLI (`python -m ssvs`, `ssvs/cli.py` + `ssvs/__main__.py`); `ssvs/config.py`, `ssvs/symlink.py`, `ssvs/init.py` (implemented)
+- State: Design settled; config + symlink + init + CLI implemented (`register` and `init` commands); remaining commands pending
 
 ## Mission
 
@@ -9,6 +9,6 @@ ssvs (Simple Software Version Switcher) is a CLI that manages versions of locall
 
 ## Tech stack
 
-- Python 3, stdlib `argparse` for the CLI
+- Python 3, stdlib `argparse` for the CLI; invoked via `python -m ssvs` (`ssvs/__main__.py` entry point, no packaging)
 - JSON for per-program configs (stdlib `json`, zero third-party dependencies)
 - Symlinks plus a generated `init.bash` sourced from `.bashrc` / `.zshrc`
