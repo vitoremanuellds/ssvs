@@ -1,7 +1,7 @@
 ## Resume
 - Covers: Mission and tech stack of ssvs
-- Entry points: the `ssvs` CLI (planned); `ssvs/config.py` (implemented)
-- State: Design settled; config foundation implemented; CLI pending
+- Entry points: the `ssvs` CLI (planned); `ssvs/config.py`, `ssvs/symlink.py` (implemented)
+- State: Design settled; config + symlink foundations implemented; CLI pending
 
 ## Mission
 

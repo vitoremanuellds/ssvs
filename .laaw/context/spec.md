@@ -1,7 +1,7 @@
 ## Resume
 - Covers: Implementation spec for ssvs — design decisions, invariants, config schema, command contracts, edge cases, acceptance criteria
 - Entry points: architecture.md (layout + commands), project.md (mission + stack)
-- State: Design spec complete; config foundation implemented (`ssvs/config.py`); CLI pending
+- State: Design spec complete; config + symlink foundations implemented (`ssvs/config.py`, `ssvs/symlink.py`); CLI pending
 
 ## Purpose
 

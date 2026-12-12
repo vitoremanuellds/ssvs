@@ -1,7 +1,7 @@
 ## Resume
-- Covers: ssvs architecture: layout, config module, version discovery, symlink switching, commands
-- Entry points: the `ssvs` CLI (pending); `ssvs/config.py` (implemented); `$SSVS_HOME` state dir (default `~/.ssvs`)
-- State: Design settled; config foundation implemented (`ssvs/config.py` + tests); CLI, symlink, init pending
+- Covers: ssvs architecture: layout, config module, symlink module, version discovery, commands
+- Entry points: the `ssvs` CLI (pending); `ssvs/config.py`, `ssvs/symlink.py` (implemented); `$SSVS_HOME` state dir (default `~/.ssvs`)
+- State: Design settled; config + symlink foundations implemented (`ssvs/config.py`, `ssvs/symlink.py` + tests); CLI, init pending
 
 ## Layout
 
@@ -38,6 +38,22 @@ Versions are the directories under `folder`, listed at runtime — no version re
 ## Symlink switching
 
 `use <program> <version>` resolves `folder/<version>/<bin_path>`, validates it exists and contains at least one executable, then flips `programs/<program>` to it. PATH stays constant forever: `init.bash` puts the symlink directories on PATH, and new shells pick up a flip without re-sourcing.
+
+## Symlink module (`ssvs/symlink.py`)
+
+Implements the switching behavior above: a stable symlink `programs/<program>` -> the active version's bin dir, swapped atomically.
+
+API surface:
+- `SymlinkError` — raised for invalid operations or unusable targets.
+- `programs_dir()` — `<base>/programs`.
+- `link_path(program)` — `programs_dir()/<program>`.
+- `has_executable(directory)` — True if the dir holds a regular file with execute permission.
+- `validate_target(target)` — raise `SymlinkError` if not a dir or holds no executable.
+- `set_link(program, target)` — validate, then atomically point the symlink at `target` (temp symlink + `os.replace`); creates `programs/` if needed.
+- `remove_link(program)` — remove the link if present (incl. dangling); no-op if absent.
+- `current_target(program)` — the stored target, or `None` if no link.
+
+Conventions: base dir from `config.base_dir()`; atomic swap via temp + `os.replace`; `SymlinkError` for failures (mirrors `ConfigError`).
 
 ## Init file
 
