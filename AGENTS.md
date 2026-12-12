@@ -55,3 +55,9 @@ laaw task status 26-12-10-1905 planning
 ```
 
 <!-- laaw:end -->
+
+## Git Workflow
+
+- Every task gets its own branch, created from `main` before implementation starts.
+- Branch naming: `task/<slug>` (e.g. `task/config-store`).
+- Merge back to `main` once the task is `done`, then delete the branch.
