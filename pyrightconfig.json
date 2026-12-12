@@ -1,0 +1,14 @@
+{
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "standard",
+  "include": [
+    "ssvs",
+    "tests"
+  ],
+  "exclude": [
+    "**/__pycache__",
+    ".laaw",
+    ".agents"
+  ],
+  "reportMissingTypeStubs": false
+}
