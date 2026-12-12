@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ssvs import cli
+from ssvs import cli, symlink
 from ssvs.config import load
 from ssvs.init import init_path
 
@@ -34,6 +34,19 @@ class CliTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = cli.main(argv)
         return rc, out.getvalue(), err.getvalue()
+
+    def _register(self, program="prog", bin_path="."):
+        self._run(["register", program, str(self.folder), "--bin-path", bin_path])
+
+    def _add_version(self, version, executables=("tool",), bin_path="."):
+        vdir = self.folder / version
+        bindir = vdir if bin_path == "." else vdir / bin_path
+        bindir.mkdir(parents=True, exist_ok=True)
+        for name in executables:
+            exe = bindir / name
+            exe.write_text("#!/bin/sh\n", encoding="utf-8")
+            exe.chmod(0o755)
+        return bindir
 
     def test_register_success(self):
         rc, _, _ = self._run(["register", "prog", str(self.folder)])
@@ -88,6 +101,45 @@ class CliTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as ctx:
             self._run(["--help"])
         self.assertEqual(ctx.exception.code, 0)
+
+    def test_use_success(self):
+        self._register()
+        bindir = self._add_version("v1", executables=("llama", "llama-cli"))
+        rc, out, _ = self._run(["use", "prog", "v1"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(load("prog").current, "v1")
+        self.assertEqual(symlink.current_target("prog"), bindir)
+        self.assertIn("exposed: llama, llama-cli", out)
+
+    def test_use_resolves_bin_path(self):
+        self._register(bin_path="bin")
+        bindir = self._add_version("v1", bin_path="bin")
+        rc, _, _ = self._run(["use", "prog", "v1"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(symlink.current_target("prog"), bindir)
+
+    def test_use_version_not_found(self):
+        self._register()
+        rc, _, err = self._run(["use", "prog", "nope"])
+        self.assertEqual(rc, 1)
+        self.assertIn("not found", err)
+
+    def test_use_no_executable(self):
+        self._register()
+        (self.folder / "v1").mkdir()
+        rc, _, err = self._run(["use", "prog", "v1"])
+        self.assertEqual(rc, 1)
+        self.assertIn("executable", err)
+
+    def test_use_unregistered_program(self):
+        rc, _, _ = self._run(["use", "ghost", "v1"])
+        self.assertEqual(rc, 1)
+
+    def test_use_failure_leaves_state_untouched(self):
+        self._register()
+        self._run(["use", "prog", "nope"])
+        self.assertIsNone(load("prog").current)
+        self.assertIsNone(symlink.current_target("prog"))
 
 
 if __name__ == "__main__":

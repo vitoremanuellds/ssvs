@@ -47,6 +47,23 @@ def has_executable(directory: Path) -> bool:
     return False
 
 
+def list_executables(directory: Path) -> list[str]:
+    """Sorted names of the executable regular files in ``directory``.
+
+    Mirrors :func:`has_executable`: only regular files with execute permission
+    for the current user count, and subdirectories are ignored. Returns an empty
+    list for a missing or empty directory.
+    """
+    if not directory.is_dir():
+        return []
+    names = [
+        entry.name
+        for entry in directory.iterdir()
+        if entry.is_file() and os.access(entry, os.X_OK)
+    ]
+    return sorted(names)
+
+
 def validate_target(target: Path) -> None:
     """Raise :class:`SymlinkError` if ``target`` is not a usable bin directory.
 

@@ -10,6 +10,7 @@ from ssvs.symlink import (
     SymlinkError,
     current_target,
     has_executable,
+    list_executables,
     link_path,
     programs_dir,
     remove_link,
@@ -57,6 +58,25 @@ class SymlinkManagerTests(unittest.TestCase):
 
     def test_has_executable_false_when_missing(self):
         self.assertFalse(has_executable(Path(self.tmp) / "nope"))
+
+    def test_list_executables_sorted(self):
+        directory = Path(self.tmp) / "bin"
+        directory.mkdir()
+        for name in ("b", "a"):
+            exe = directory / name
+            exe.write_text("#!/bin/sh\n", encoding="utf-8")
+            exe.chmod(0o755)
+        (directory / "note").write_text("text", encoding="utf-8")
+        (directory / "sub").mkdir()
+        self.assertEqual(list_executables(directory), ["a", "b"])
+
+    def test_list_executables_empty_dir(self):
+        directory = Path(self.tmp) / "empty"
+        directory.mkdir()
+        self.assertEqual(list_executables(directory), [])
+
+    def test_list_executables_missing_dir(self):
+        self.assertEqual(list_executables(Path(self.tmp) / "nope"), [])
 
     def test_validate_target_ok(self):
         validate_target(_make_bin_dir(Path(self.tmp)))

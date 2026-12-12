@@ -1,13 +1,14 @@
 """ssvs command-line interface: argparse dispatch and command handlers."""
 
 import argparse
+import os
 import sys
 from pathlib import Path
 from typing import Callable
 
-from .config import Config, ConfigError, list_programs, save
+from .config import Config, ConfigError, list_programs, load, save
 from .init import generate, rc_source_line
-from .symlink import SymlinkError
+from .symlink import SymlinkError, list_executables, set_link, validate_target
 
 
 def _cmd_register(args: argparse.Namespace) -> int:
@@ -40,6 +41,24 @@ def _cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_use(args: argparse.Namespace) -> int:
+    """Activate a version: validate, flip the symlink, update config, regenerate."""
+    config = load(args.program)
+    version_dir = Path(config.folder) / args.version
+    if not version_dir.is_dir():
+        raise SymlinkError(
+            f"version '{args.version}' not found under {config.folder}"
+        )
+    bin_dir = Path(os.path.normpath(version_dir / config.bin_path))
+    validate_target(bin_dir)
+    set_link(args.program, bin_dir)
+    config.current = args.version
+    save(args.program, config)
+    generate()
+    print(f"exposed: {', '.join(list_executables(bin_dir))}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the ssvs argument parser with its subcommands."""
     parser = argparse.ArgumentParser(
@@ -62,6 +81,11 @@ def build_parser() -> argparse.ArgumentParser:
         "init", help="regenerate init.bash and print the rc source line"
     )
     init.set_defaults(handler=_cmd_init)
+
+    use = sub.add_parser("use", help="activate a version for a program")
+    use.add_argument("program", help="program name")
+    use.add_argument("version", help="version directory to activate")
+    use.set_defaults(handler=_cmd_use)
 
     return parser
 
