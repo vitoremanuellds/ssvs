@@ -7,3 +7,4 @@ The `Description` column mirrors each file's Resume `Covers` line.
 |---|---|---|
 | project.md | Mission and tech stack of ssvs | valid |
 | architecture.md | ssvs architecture: layout, configs, version discovery, symlink switching, commands | valid |
+| spec.md | Implementation spec for ssvs — design decisions, invariants, config schema, command contracts, edge cases, acceptance criteria | valid |
