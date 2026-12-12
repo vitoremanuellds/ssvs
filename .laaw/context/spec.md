@@ -1,7 +1,7 @@
 ## Resume
 - Covers: Implementation spec for ssvs — design decisions, invariants, config schema, command contracts, edge cases, acceptance criteria
 - Entry points: architecture.md (layout + commands), project.md (mission + stack)
-- State: Design spec complete; config + symlink + init + CLI implemented (`ssvs/cli.py`; `register`, `init` and `use` commands); `list` / `unregister` / `current` pending
+- State: Design spec complete; config + symlink + init + CLI implemented (`ssvs/cli.py`; `register`, `init`, `use` and `unregister` commands); `list` / `current` pending
 
 ## Purpose
 
@@ -44,7 +44,7 @@ Each command validates before mutating and fails loudly with a clear message; no
 - **register** — folder must exist and the program must not already be registered; takes an optional `--bin-path` (default `.`); writes config and regenerates `init.bash`; creates no symlink (`use` activates).
 - **list** — read-only; never mutates.
 - **use** — version must be an existing dir; resolved `bin_path` must exist and contain ≥1 executable; flips the symlink atomically, updates `current`, regenerates `init.bash`, prints the exposed executables (`exposed: <names>`).
-- **unregister** — removes config + symlink, regenerates `init.bash`.
+- **unregister** — removes config + symlink, regenerates `init.bash`; fails if the program is not registered (nothing changed).
 - **current** — read-only; prints the active version.
 
 ## Edge cases to handle
