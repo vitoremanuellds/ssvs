@@ -1,0 +1,1 @@
+"""ssvs — Simple Version Switcher."""
