@@ -1,7 +1,7 @@
 ## Resume
 - Covers: Implementation spec for ssvs — design decisions, invariants, config schema, command contracts, edge cases, acceptance criteria
 - Entry points: architecture.md (layout + commands), project.md (mission + stack)
-- State: Design spec complete; implementation not started
+- State: Design spec complete; config foundation implemented (`ssvs/config.py`); CLI pending
 
 ## Purpose
 
@@ -18,6 +18,7 @@ ssvs is a dependency-free Python CLI that switches between locally downloaded so
 | Config format | JSON (stdlib) | Zero dependencies; human-editable |
 | PATH wiring | Generated `init.bash` sourced from rc | The rc line never changes; mutations regenerate the file |
 | Language | Python 3 + argparse | Stdlib-only; fast to iterate |
+| Base directory | `$SSVS_HOME` env var, default `~/.ssvs` | Keeps the real home untouched in tests; single source of truth for all paths |
 
 ## Invariants (must hold after every operation)
 

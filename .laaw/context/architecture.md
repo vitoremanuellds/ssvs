@@ -1,23 +1,35 @@
 ## Resume
-- Covers: ssvs architecture: layout, configs, version discovery, symlink switching, commands
-- Entry points: the `ssvs` CLI; the `~/.ssvs/` state directory
-- State: Design settled; not implemented
+- Covers: ssvs architecture: layout, config module, version discovery, symlink switching, commands
+- Entry points: the `ssvs` CLI (pending); `ssvs/config.py` (implemented); `$SSVS_HOME` state dir (default `~/.ssvs`)
+- State: Design settled; config foundation implemented (`ssvs/config.py` + tests); CLI, symlink, init pending
 
 ## Layout
 
 ```
-~/.ssvs/
+$SSVS_HOME/               # default ~/.ssvs; overridable via the SSVS_HOME env var
 ├── ssvs                    # the CLI
 ├── init.bash               # generated PATH lines, sourced from rc files
 ├── configs/<program>.json  # one config per registered program
 └── programs/<program>      # symlink -> active version's bin directory
 ```
 
-The registered source folder stays where the user put it; ssvs never moves files.
+The base directory resolves from the `SSVS_HOME` environment variable, defaulting to `~/.ssvs`; all path helpers derive from it. The registered source folder stays where the user put it; ssvs never moves files.
 
-## Config (configs/<program>.json)
+## Config module (`ssvs/config.py`)
 
-Fields: `program`, `folder` (source folder holding version directories), `current` (active version name), `bin_path` (inner path relative to a version folder that holds the executables, e.g. `build/bin`). `bin_path` is explicit-only: no auto-detection; `use` fails loudly when it is missing or points somewhere without executables.
+Config schema (`configs/<program>.json`) fields: `program`, `folder` (source folder holding version directories), `current` (active version name), `bin_path` (inner path relative to a version folder that holds the executables, e.g. `build/bin`). `bin_path` is explicit-only: no auto-detection; `use` fails loudly when it is missing or points somewhere without executables.
+
+API surface:
+- `Config` — dataclass with `program`, `folder`, `current`, `bin_path`.
+- `ConfigError` — raised on invalid, missing, or corrupt config.
+- `base_dir()` — resolves `$SSVS_HOME`, default `~/.ssvs`.
+- `configs_dir()` — `<base>/configs`, created on demand.
+- `load(program)` — read a config; expands `~` on `folder` only; raises `ConfigError` if missing or corrupt.
+- `save(program, config)` — atomic write via temp file + `os.replace`; no partial writes or stray temp files.
+- `validate(config)` — reject empty `program`/`folder`/`bin_path` and non-string `current`.
+- `list_programs()` — list registered program names from `*.json` under configs/.
+
+Conventions: base dir from `SSVS_HOME`; configs written atomically; one JSON per program; `~` expanded at load time only (stored values kept as written).
 
 ## Version discovery
 

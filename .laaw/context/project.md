@@ -1,7 +1,7 @@
 ## Resume
 - Covers: Mission and tech stack of ssvs
-- Entry points: the `ssvs` CLI (planned; no code yet)
-- State: Greenfield — design settled, implementation not started
+- Entry points: the `ssvs` CLI (planned); `ssvs/config.py` (implemented)
+- State: Design settled; config foundation implemented; CLI pending
 
 ## Mission
 
