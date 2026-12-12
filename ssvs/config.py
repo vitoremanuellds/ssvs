@@ -109,6 +109,18 @@ def save(program: str, config: Config) -> None:
         raise
 
 
+def delete(program: str) -> None:
+    """Remove the config for ``program``.
+
+    Raises :class:`ConfigError` when the config is missing, mirroring
+    :func:`load`, so unregistering an unregistered program fails loudly.
+    """
+    path = _config_path(program)
+    if not path.exists():
+        raise ConfigError(f"no config for program '{program}' (expected {path})")
+    path.unlink()
+
+
 def list_programs() -> list[str]:
     """Names of registered programs, derived from the config filenames."""
     directory = configs_dir()

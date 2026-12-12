@@ -11,6 +11,7 @@ from ssvs.config import (
     ConfigError,
     base_dir,
     configs_dir,
+    delete,
     list_programs,
     load,
     save,
@@ -68,6 +69,17 @@ class ConfigStoreTests(unittest.TestCase):
         save("a", Config(program="a", folder="/x", current=None, bin_path="bin"))
         save("b", Config(program="b", folder="/y", current=None, bin_path="bin"))
         self.assertEqual(list_programs(), ["a", "b"])
+
+    def test_delete_removes_config(self):
+        save("p", Config(program="p", folder="/x", current=None, bin_path="bin"))
+        delete("p")
+        self.assertEqual(list_programs(), [])
+        with self.assertRaises(ConfigError):
+            load("p")
+
+    def test_delete_missing_raises(self):
+        with self.assertRaises(ConfigError):
+            delete("nope")
 
     def test_no_tmp_files_left(self):
         save("p", Config(program="p", folder="/x", current=None, bin_path="bin"))

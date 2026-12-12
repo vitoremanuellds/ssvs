@@ -6,9 +6,9 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-from .config import Config, ConfigError, list_programs, load, save
+from .config import Config, ConfigError, delete, list_programs, load, save
 from .init import generate, rc_source_line
-from .symlink import SymlinkError, list_executables, set_link, validate_target
+from .symlink import SymlinkError, list_executables, remove_link, set_link, validate_target
 
 
 def _cmd_register(args: argparse.Namespace) -> int:
@@ -59,6 +59,16 @@ def _cmd_use(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_unregister(args: argparse.Namespace) -> int:
+    """Remove a program's config and symlink, then regenerate init.bash."""
+    load(args.program)
+    remove_link(args.program)
+    delete(args.program)
+    generate()
+    print(f"unregistered {args.program}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the ssvs argument parser with its subcommands."""
     parser = argparse.ArgumentParser(
@@ -86,6 +96,12 @@ def build_parser() -> argparse.ArgumentParser:
     use.add_argument("program", help="program name")
     use.add_argument("version", help="version directory to activate")
     use.set_defaults(handler=_cmd_use)
+
+    unregister = sub.add_parser(
+        "unregister", help="remove a program's config and symlink"
+    )
+    unregister.add_argument("program", help="program name")
+    unregister.set_defaults(handler=_cmd_unregister)
 
     return parser
 

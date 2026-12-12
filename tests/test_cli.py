@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from ssvs import cli, symlink
-from ssvs.config import load
+from ssvs.config import ConfigError, load
 from ssvs.init import init_path
 
 
@@ -140,6 +140,37 @@ class CliTests(unittest.TestCase):
         self._run(["use", "prog", "nope"])
         self.assertIsNone(load("prog").current)
         self.assertIsNone(symlink.current_target("prog"))
+
+    def test_unregister_success(self):
+        self._register()
+        self._add_version("v1")
+        self._run(["use", "prog", "v1"])
+        rc, out, _ = self._run(["unregister", "prog"])
+        self.assertEqual(rc, 0)
+        self.assertIn("unregistered prog", out)
+        with self.assertRaises(ConfigError):
+            load("prog")
+        self.assertIsNone(symlink.current_target("prog"))
+
+    def test_unregister_without_symlink(self):
+        self._register()
+        rc, _, _ = self._run(["unregister", "prog"])
+        self.assertEqual(rc, 0)
+        with self.assertRaises(ConfigError):
+            load("prog")
+
+    def test_unregister_drops_init_line(self):
+        self._register("keep")
+        self._register("drop")
+        self._run(["unregister", "drop"])
+        content = init_path().read_text(encoding="utf-8")
+        self.assertIn("programs/keep", content)
+        self.assertNotIn("programs/drop", content)
+
+    def test_unregister_unregistered_program(self):
+        rc, _, err = self._run(["unregister", "ghost"])
+        self.assertEqual(rc, 1)
+        self.assertIn("no config", err)
 
 
 if __name__ == "__main__":
