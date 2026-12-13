@@ -18,7 +18,7 @@ class CliTests(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="ssvs-test-")
         self._prev = os.environ.get("SSVS_HOME")
         os.environ["SSVS_HOME"] = self.tmp
-        self.folder = Path(self.tmp) / "versions"
+        self.folder = (Path(self.tmp) / "versions").resolve()
         self.folder.mkdir()
 
     def tearDown(self):
@@ -67,6 +67,16 @@ class CliTests(unittest.TestCase):
     def test_register_default_bin_path(self):
         self._run(["register", "prog", str(self.folder)])
         self.assertEqual(load("prog").bin_path, ".")
+
+    def test_register_resolves_current_folder(self):
+        rc, _, _ = self._run(["register", "prog", "."])
+        self.assertEqual(rc, 0)
+        self.assertEqual(load("prog").folder, os.getcwd())
+
+    def test_register_expands_home_folder(self):
+        rc, _, _ = self._run(["register", "prog", "~"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(load("prog").folder, str(Path.home().resolve()))
 
     def test_register_missing_folder(self):
         rc, _, err = self._run(["register", "prog", str(Path(self.tmp) / "missing")])

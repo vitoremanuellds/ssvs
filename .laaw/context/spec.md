@@ -33,7 +33,7 @@ ssvs is a dependency-free Python CLI that switches between locally downloaded so
 | Field | Type | Notes |
 |---|---|---|
 | `program` | string | Matches the filename without `.json` |
-| `folder` | string | Source folder; `~` expanded at read |
+| `folder` | string | Source folder; stored resolved absolute at register; `~` expanded at load for hand-edited values |
 | `current` | string or null | Active version dir name; null until first `use` |
 | `bin_path` | string | Inner path relative to a version folder holding executables, e.g. `build/bin` |
 
@@ -41,7 +41,7 @@ ssvs is a dependency-free Python CLI that switches between locally downloaded so
 
 Each command validates before mutating and fails loudly with a clear message; none silently half-applies.
 
-- **register** — folder must exist and the program must not already be registered; takes an optional `--bin-path` (default `.`); writes config and regenerates `init.bash`; creates no symlink (`use` activates).
+- **register** — folder must exist and the program must not already be registered; folder is stored as a resolved absolute path (`~` and relative paths like `.` expanded); takes an optional `--bin-path` (default `.`); writes config and regenerates `init.bash`; creates no symlink (`use` activates).
 - **list** — read-only; never mutates; prints each program's current version (or `(none)`), or one program's version directories with the current marked; surfaces a missing folder as a warning.
 - **use** — version must be an existing dir; resolved `bin_path` must exist and contain ≥1 executable; flips the symlink atomically, updates `current`, regenerates `init.bash`, prints the exposed executables (`exposed: <names>`).
 - **unregister** — removes config + symlink, regenerates `init.bash`; fails if the program is not registered (nothing changed).

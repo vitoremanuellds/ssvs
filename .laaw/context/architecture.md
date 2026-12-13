@@ -30,7 +30,7 @@ API surface:
 - `validate(config)` — reject empty `program`/`folder`/`bin_path` and non-string `current`.
 - `list_programs()` — list registered program names from `*.json` under configs/.
 
-Conventions: base dir from `SSVS_HOME`; configs written atomically; one JSON per program; `~` expanded at load time only (stored values kept as written).
+Conventions: base dir from `SSVS_HOME`; configs written atomically; one JSON per program; `register` stores `folder` as a resolved absolute path (`~` and relative paths like `.` expanded at register time); `load` still expands `~` on hand-edited configs.
 
 ## Version discovery
 
@@ -79,7 +79,7 @@ The command-line interface: argparse subcommand dispatch over the foundation mod
 API surface:
 - `build_parser()` — the argparse parser with the `register`, `init`, `use`, `unregister`, `list` and `current` subcommands; each wires `set_defaults(handler=...)`.
 - `main(argv=None)` — parse, dispatch to the handler, and map `ConfigError` / `SymlinkError` / `OSError` / `ValueError` to `ssvs: <msg>` on stderr with exit code 1; success exits 0.
-- `_cmd_register(args)` — validate the folder is a directory, refuse an already-registered program, write the config (`--bin-path`, default `.`), regenerate `init.bash`; creates no symlink.
+- `_cmd_register(args)` — validate the folder is a directory and store it resolved to an absolute path, refuse an already-registered program, write the config (`--bin-path`, default `.`), regenerate `init.bash`; creates no symlink.
 - `_cmd_init(args)` — regenerate `init.bash` and print the rc source line.
 - `_cmd_use(args)` — load the config, validate the version dir, resolve `folder/<version>/<bin_path>`, flip the symlink, set `current`, regenerate `init.bash`, print the exposed executables.
 - `_cmd_unregister(args)` — load the config (errors if unregistered), remove the symlink, delete the config, regenerate `init.bash`; print `unregistered <program>`.

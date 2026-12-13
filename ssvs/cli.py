@@ -21,7 +21,7 @@ from .versions import list_versions
 
 def _cmd_register(args: argparse.Namespace) -> int:
     """Register a program: validate the folder, write the config, regenerate init."""
-    folder = Path(args.folder)
+    folder = Path(args.folder).expanduser().resolve()
     if not folder.is_dir():
         raise ConfigError(f"folder does not exist or is not a directory: {args.folder}")
     if args.program in list_programs():
@@ -32,7 +32,7 @@ def _cmd_register(args: argparse.Namespace) -> int:
         args.program,
         Config(
             program=args.program,
-            folder=args.folder,
+            folder=str(folder),
             current=None,
             bin_path=args.bin_path,
         ),
