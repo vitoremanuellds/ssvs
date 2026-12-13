@@ -213,6 +213,49 @@ class CliTests(unittest.TestCase):
         self.assertIsNone(load("prog").current)
         self.assertIsNone(symlink.current_target("prog"))
 
+    def test_current_after_use(self):
+        self._register()
+        self._add_version("v1")
+        self._run(["use", "prog", "v1"])
+        rc, out, _ = self._run(["current", "prog"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.strip(), "v1")
+
+    def test_current_none_before_use(self):
+        self._register()
+        rc, out, err = self._run(["current", "prog"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.strip(), "(none)")
+        self.assertEqual(err, "")
+
+    def test_current_unregistered_program(self):
+        rc, out, err = self._run(["current", "ghost"])
+        self.assertEqual(rc, 1)
+        self.assertIn("no config", err)
+        self.assertEqual(out, "")
+
+    def test_current_mismatch_warns_config_wins(self):
+        self._register()
+        self._add_version("v1")
+        v2bin = self._add_version("v2")
+        self._run(["use", "prog", "v1"])
+        symlink.set_link("prog", v2bin)
+        rc, out, err = self._run(["current", "prog"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.strip(), "v1")
+        self.assertIn("warning", err)
+
+    def test_current_read_only(self):
+        self._register()
+        self._add_version("v1")
+        self._run(["use", "prog", "v1"])
+        before_target = symlink.current_target("prog")
+        before_init = init_path().read_text(encoding="utf-8")
+        self._run(["current", "prog"])
+        self.assertEqual(load("prog").current, "v1")
+        self.assertEqual(symlink.current_target("prog"), before_target)
+        self.assertEqual(init_path().read_text(encoding="utf-8"), before_init)
+
 
 if __name__ == "__main__":
     unittest.main()

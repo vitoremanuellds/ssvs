@@ -8,7 +8,14 @@ from typing import Callable
 
 from .config import Config, ConfigError, delete, list_programs, load, save
 from .init import generate, rc_source_line
-from .symlink import SymlinkError, list_executables, remove_link, set_link, validate_target
+from .symlink import (
+    SymlinkError,
+    current_target,
+    list_executables,
+    remove_link,
+    set_link,
+    validate_target,
+)
 from .versions import list_versions
 
 
@@ -91,6 +98,26 @@ def _cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_current(args: argparse.Namespace) -> int:
+    """Print the active version of a program; config is the source of truth."""
+    config = load(args.program)
+    if config.current is None:
+        print("(none)")
+        return 0
+    expected = os.path.normpath(
+        Path(config.folder) / config.current / config.bin_path
+    )
+    target = current_target(args.program)
+    if target is None or os.path.normpath(target) != expected:
+        print(
+            f"ssvs: warning: symlink for '{args.program}' disagrees with "
+            f"config current '{config.current}'",
+            file=sys.stderr,
+        )
+    print(config.current)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the ssvs argument parser with its subcommands."""
     parser = argparse.ArgumentParser(
@@ -130,6 +157,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     list_parser.add_argument("program", nargs="?", help="program name (optional)")
     list_parser.set_defaults(handler=_cmd_list)
+
+    current_parser = sub.add_parser(
+        "current", help="print the active version of a program"
+    )
+    current_parser.add_argument("program", help="program name")
+    current_parser.set_defaults(handler=_cmd_current)
 
     return parser
 
