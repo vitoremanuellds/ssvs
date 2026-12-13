@@ -1,0 +1,80 @@
+# ssvs
+
+Simple Software Version Switcher — manage versions of locally downloaded
+software and switch between them with a single atomic symlink swap. No shell
+changes beyond opening a new terminal.
+
+First target: llama.cpp releases. You download the version folders yourself;
+ssvs registers a folder of version directories and activates any one of them
+via a stable symlink on PATH.
+
+## Requirements
+
+- Python 3 (stdlib only — no dependencies)
+- bash or zsh (the generated init file is sourced from your rc file)
+
+## Install
+
+1. Put the `ssvs` package somewhere and run it from its parent directory, e.g.
+   a clone of this repo.
+
+2. Generate the init file and print the rc source line:
+
+       python -m ssvs init
+
+3. Add the printed line to your `~/.bashrc` or `~/.zshrc`. With the default
+   `SSVS_HOME` it looks like:
+
+       [ -f "/home/you/.ssvs/init.bash" ] && source "/home/you/.ssvs/init.bash"
+
+4. Open a new terminal (or source your rc file).
+
+PATH is handled entirely by `init.bash`: it adds one symlink directory per
+registered program behind a dedupe guard, so re-sourcing is safe and version
+flips resolve without touching PATH again.
+
+All state lives under `$SSVS_HOME` (default `~/.ssvs`): the generated
+`init.bash`, per-program configs in `configs/`, and the active-version
+symlinks in `programs/`.
+
+## Usage
+
+Examples use `ssvs` as shorthand for `python -m ssvs` — feel free to alias it.
+
+Register a folder of version directories (no symlink yet — `use` activates):
+
+    ssvs register llama.cpp ~/downloads/llama.cpp --bin-path build/bin
+
+Activate a version (flips the symlink atomically):
+
+    ssvs use llama.cpp b5000
+    exposed: llama, llama-cli, llama-server
+
+List all programs with their current version:
+
+    ssvs list
+    llama.cpp: b5000
+
+List one program's versions, current one marked:
+
+    ssvs list llama.cpp
+    b4000
+    b5000 (current)
+
+Show the active version (`(none)` if none is active):
+
+    ssvs current llama.cpp
+    b5000
+
+Remove a program — config and symlink, then regenerate `init.bash`:
+
+    ssvs unregister llama.cpp
+
+## Notes
+
+- Versions are directories under the registered folder, discovered at runtime —
+  dropping in a new release folder just works. Files (zips, notes) are ignored.
+- `bin_path` is explicit: `use` fails loudly when the resolved path is missing
+  or holds no executables.
+- The config is the source of truth for the active version; `current` warns if
+  the symlink disagrees.
