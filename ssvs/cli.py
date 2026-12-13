@@ -9,6 +9,7 @@ from typing import Callable
 from .config import Config, ConfigError, delete, list_programs, load, save
 from .init import generate, rc_source_line
 from .symlink import SymlinkError, list_executables, remove_link, set_link, validate_target
+from .versions import list_versions
 
 
 def _cmd_register(args: argparse.Namespace) -> int:
@@ -69,6 +70,27 @@ def _cmd_unregister(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_list(args: argparse.Namespace) -> int:
+    """List all registered programs with their current version, or one program's versions."""
+    if args.program is None:
+        for program in list_programs():
+            config = load(program)
+            current = config.current if config.current is not None else "(none)"
+            print(f"{program}: {current}")
+        return 0
+    config = load(args.program)
+    if not Path(config.folder).is_dir():
+        print(
+            f"ssvs: warning: folder for '{args.program}' not found: {config.folder}",
+            file=sys.stderr,
+        )
+        return 0
+    for version in list_versions(config.folder):
+        marker = " (current)" if version == config.current else ""
+        print(f"{version}{marker}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the ssvs argument parser with its subcommands."""
     parser = argparse.ArgumentParser(
@@ -102,6 +124,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     unregister.add_argument("program", help="program name")
     unregister.set_defaults(handler=_cmd_unregister)
+
+    list_parser = sub.add_parser(
+        "list", help="list programs and their versions"
+    )
+    list_parser.add_argument("program", nargs="?", help="program name (optional)")
+    list_parser.set_defaults(handler=_cmd_list)
 
     return parser
 

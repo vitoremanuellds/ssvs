@@ -172,6 +172,47 @@ class CliTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("no config", err)
 
+    def test_list_all_programs(self):
+        self._register("alpha")
+        self._register("beta")
+        self._add_version("v1")
+        self._run(["use", "alpha", "v1"])
+        rc, out, _ = self._run(["list"])
+        self.assertEqual(rc, 0)
+        self.assertIn("alpha: v1", out)
+        self.assertIn("beta: (none)", out)
+
+    def test_list_single_program_marks_current(self):
+        self._register()
+        self._add_version("v1")
+        self._add_version("v2")
+        self._run(["use", "prog", "v1"])
+        rc, out, _ = self._run(["list", "prog"])
+        self.assertEqual(rc, 0)
+        self.assertIn("v1 (current)", out)
+        self.assertIn("v2", out)
+        self.assertNotIn("v2 (current)", out)
+
+    def test_list_missing_folder_warns(self):
+        self._register()
+        shutil.rmtree(self.folder)
+        rc, _, err = self._run(["list", "prog"])
+        self.assertEqual(rc, 0)
+        self.assertIn("warning", err)
+        self.assertIn("not found", err)
+
+    def test_list_unregistered_program(self):
+        rc, _, err = self._run(["list", "ghost"])
+        self.assertEqual(rc, 1)
+        self.assertIn("no config", err)
+
+    def test_list_read_only(self):
+        self._register()
+        self._add_version("v1")
+        self._run(["list", "prog"])
+        self.assertIsNone(load("prog").current)
+        self.assertIsNone(symlink.current_target("prog"))
+
 
 if __name__ == "__main__":
     unittest.main()
