@@ -47,9 +47,13 @@ Register a folder of version directories (no symlink yet — `use` activates):
 
     ssvs register llama.cpp ~/downloads/llama.cpp --bin-path build/bin
 
-Activate a version (flips the symlink atomically):
+Activate a version by name or by its 1-based index from `list` (flips the
+symlink atomically):
 
     ssvs use llama.cpp b5000
+    exposed: llama, llama-cli, llama-server
+
+    ssvs use llama.cpp 2
     exposed: llama, llama-cli, llama-server
 
 List all programs with their current version:
@@ -57,11 +61,11 @@ List all programs with their current version:
     ssvs list
     llama.cpp: b5000
 
-List one program's versions, current one marked:
+List one program's versions, numbered, current one marked:
 
     ssvs list llama.cpp
-    b4000
-    b5000 (current)
+    1. b4000
+    2. b5000 (current)
 
 Show the active version (`(none)` if none is active):
 
