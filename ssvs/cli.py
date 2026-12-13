@@ -50,9 +50,20 @@ def _cmd_init(args: argparse.Namespace) -> int:
 
 
 def _cmd_use(args: argparse.Namespace) -> int:
-    """Activate a version: validate, flip the symlink, update config, regenerate."""
+    """Activate a version by name or 1-based index: validate, flip, update, regenerate."""
     config = load(args.program)
-    version_dir = Path(config.folder) / args.version
+    versions = list_versions(config.folder)
+    version = args.version
+    if version not in versions and version.isdigit():
+        if not versions:
+            raise SymlinkError(f"no versions under {config.folder}")
+        index = int(version)
+        if index < 1 or index > len(versions):
+            raise SymlinkError(
+                f"index '{version}' out of range (1-{len(versions)})"
+            )
+        version = versions[index - 1]
+    version_dir = Path(config.folder) / version
     if not version_dir.is_dir():
         raise SymlinkError(
             f"version '{args.version}' not found under {config.folder}"
@@ -60,7 +71,7 @@ def _cmd_use(args: argparse.Namespace) -> int:
     bin_dir = Path(os.path.normpath(version_dir / config.bin_path))
     validate_target(bin_dir)
     set_link(args.program, bin_dir)
-    config.current = args.version
+    config.current = version
     save(args.program, config)
     generate()
     print(f"exposed: {', '.join(list_executables(bin_dir))}")
@@ -92,9 +103,9 @@ def _cmd_list(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 0
-    for version in list_versions(config.folder):
+    for index, version in enumerate(list_versions(config.folder), 1):
         marker = " (current)" if version == config.current else ""
-        print(f"{version}{marker}")
+        print(f"{index}. {version}{marker}")
     return 0
 
 

@@ -266,6 +266,52 @@ class CliTests(unittest.TestCase):
         self.assertEqual(symlink.current_target("prog"), before_target)
         self.assertEqual(init_path().read_text(encoding="utf-8"), before_init)
 
+    def test_list_numbered_output(self):
+        self._register()
+        self._add_version("v1")
+        self._add_version("v2")
+        self._run(["use", "prog", "v1"])
+        rc, out, _ = self._run(["list", "prog"])
+        self.assertEqual(rc, 0)
+        self.assertIn("1. v1 (current)", out)
+        self.assertIn("2. v2", out)
+
+    def test_use_by_index(self):
+        self._register()
+        self._add_version("v1")
+        self._add_version("v2")
+        rc, _, _ = self._run(["use", "prog", "2"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(load("prog").current, "v2")
+
+    def test_use_numeric_name_wins(self):
+        self._register()
+        self._add_version("2")
+        self._add_version("5")
+        rc, _, _ = self._run(["use", "prog", "2"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(load("prog").current, "2")
+
+    def test_use_index_out_of_range(self):
+        self._register()
+        self._add_version("v1")
+        rc, _, err = self._run(["use", "prog", "3"])
+        self.assertEqual(rc, 1)
+        self.assertIn("out of range", err)
+
+    def test_use_index_zero(self):
+        self._register()
+        self._add_version("v1")
+        rc, _, err = self._run(["use", "prog", "0"])
+        self.assertEqual(rc, 1)
+        self.assertIn("out of range", err)
+
+    def test_use_index_empty_folder(self):
+        self._register()
+        rc, _, err = self._run(["use", "prog", "1"])
+        self.assertEqual(rc, 1)
+        self.assertIn("no versions", err)
+
 
 if __name__ == "__main__":
     unittest.main()

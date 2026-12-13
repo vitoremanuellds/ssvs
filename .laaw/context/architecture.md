@@ -81,9 +81,9 @@ API surface:
 - `main(argv=None)` — parse, dispatch to the handler, and map `ConfigError` / `SymlinkError` / `OSError` / `ValueError` to `ssvs: <msg>` on stderr with exit code 1; success exits 0.
 - `_cmd_register(args)` — validate the folder is a directory and store it resolved to an absolute path, refuse an already-registered program, write the config (`--bin-path`, default `.`), regenerate `init.bash`; creates no symlink.
 - `_cmd_init(args)` — regenerate `init.bash` and print the rc source line.
-- `_cmd_use(args)` — load the config, validate the version dir, resolve `folder/<version>/<bin_path>`, flip the symlink, set `current`, regenerate `init.bash`, print the exposed executables.
+- `_cmd_use(args)` — load the config; resolve the arg as a version name or a 1-based index into the sorted version list (name wins on numeric clash; out-of-range/empty-folder errors); validate the version dir, resolve `folder/<version>/<bin_path>`, flip the symlink, set `current` to the resolved name, regenerate `init.bash`, print the exposed executables.
 - `_cmd_unregister(args)` — load the config (errors if unregistered), remove the symlink, delete the config, regenerate `init.bash`; print `unregistered <program>`.
-- `_cmd_list(args)` — read-only: with no program, print each registered program's current version (or `(none)`); with a program, print its version directories marking the current one, or warn on a missing folder.
+- `_cmd_list(args)` — read-only: with no program, print each registered program's current version (or `(none)`); with a program, print its numbered version list (`<i>. <version>`, current marked), or warn on a missing folder.
 - `_cmd_current(args)` — read-only: print the config's `current` version (or `(none)`); warn on stderr when the symlink target disagrees with `folder/<current>/<bin_path>` — config wins.
 
 Conventions: handlers are `_cmd_<name>(args) -> int` wired via `set_defaults(handler=...)`; they raise typed exceptions and `main()` maps them to exit codes; all state resolves under `SSVS_HOME`.
@@ -93,7 +93,7 @@ Conventions: handlers are `_cmd_<name>(args) -> int` wired via `set_defaults(han
 | Command | Behavior |
 |---|---|
 | `register <program> <folder> [--bin-path PATH]` | Validate folder exists, refuse an already-registered program, write config (`bin_path` via `--bin-path`, default `.`), regenerate `init.bash`; no symlink (`use` activates) |
-| `list [program]` | All programs with their current version (or `(none)`), or one program's version directories with the current marked; warns on a missing folder |
-| `use <program> <version>` | Validate the version dir, resolve `folder/<version>/<bin_path>`, flip the symlink, set `current`, regenerate `init.bash`; print `exposed: <names>` |
+| `list [program]` | All programs with their current version (or `(none)`), or one program's numbered version list (`<i>. <version>`, current marked); warns on a missing folder |
+| `use <program> <version-or-index>` | Accept a version name or a 1-based index into the sorted list (name wins on numeric clash); validate the version dir, resolve `folder/<version>/<bin_path>`, flip the symlink, set `current`, regenerate `init.bash`; print `exposed: <names>` |
 | `unregister <program>` | Remove config + symlink, regenerate `init.bash` |
 | `current <program>` | Read-only: print the active version (`(none)` if none active); config wins over the symlink, warning on stderr when they disagree |

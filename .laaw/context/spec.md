@@ -42,8 +42,8 @@ ssvs is a dependency-free Python CLI that switches between locally downloaded so
 Each command validates before mutating and fails loudly with a clear message; none silently half-applies.
 
 - **register** — folder must exist and the program must not already be registered; folder is stored as a resolved absolute path (`~` and relative paths like `.` expanded); takes an optional `--bin-path` (default `.`); writes config and regenerates `init.bash`; creates no symlink (`use` activates).
-- **list** — read-only; never mutates; prints each program's current version (or `(none)`), or one program's version directories with the current marked; surfaces a missing folder as a warning.
-- **use** — version must be an existing dir; resolved `bin_path` must exist and contain ≥1 executable; flips the symlink atomically, updates `current`, regenerates `init.bash`, prints the exposed executables (`exposed: <names>`).
+- **list** — read-only; never mutates; prints each program's current version (or `(none)`), or one program's numbered version list (`<i>. <version>`, current marked); surfaces a missing folder as a warning.
+- **use** — the arg is a version name or a 1-based index into the sorted version list (name wins on numeric clash; out-of-range or empty-folder errors); the resolved version must be an existing dir; resolved `bin_path` must exist and contain ≥1 executable; flips the symlink atomically, updates `current`, regenerates `init.bash`, prints the exposed executables (`exposed: <names>`).
 - **unregister** — removes config + symlink, regenerates `init.bash`; fails if the program is not registered (nothing changed).
 - **current** — read-only; prints the active version (`(none)` if none is active); config wins over the symlink, warning on stderr when they disagree.
 
