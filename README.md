@@ -15,8 +15,9 @@ via a stable symlink on PATH.
 
 ## Install
 
-1. Put the `ssvs` package somewhere and run it from its parent directory, e.g.
-   a clone of this repo.
+1. Put the `ssvs` package somewhere, e.g. a clone of this repo. The repo's
+   `bin/ssvs` launcher runs the CLI directly — optionally put `bin/` on your
+   PATH.
 
 2. Generate the init file and print the rc source line:
 
@@ -39,7 +40,8 @@ symlinks in `programs/`.
 
 ## Usage
 
-Examples use `ssvs` as shorthand for `python -m ssvs` — feel free to alias it.
+Examples use `ssvs` — either the repo's `bin/ssvs` launcher (with `bin/` on
+PATH) or an alias for `python -m ssvs`.
 
 Register a folder of version directories (no symlink yet — `use` activates):
 
