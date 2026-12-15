@@ -35,8 +35,18 @@ class CliTests(unittest.TestCase):
             rc = cli.main(argv)
         return rc, out.getvalue(), err.getvalue()
 
-    def _register(self, program="prog", bin_path="."):
-        self._run(["register", program, str(self.folder), "--bin-path", bin_path])
+    def _register(self, program="prog", bin_path=".", link_mode="symlink"):
+        self._run(
+            [
+                "register",
+                program,
+                str(self.folder),
+                "--bin-path",
+                bin_path,
+                "--link-mode",
+                link_mode,
+            ]
+        )
 
     def _add_version(self, version, executables=("tool",), bin_path="."):
         vdir = self.folder / version
@@ -329,6 +339,47 @@ class CliTests(unittest.TestCase):
         rc, _, err = self._run(["use", "prog", "1"])
         self.assertEqual(rc, 1)
         self.assertIn("no versions", err)
+
+    def test_use_shim_creates_real_dir(self):
+        self._register(link_mode="shim")
+        bindir = self._add_version("v1", executables=("llama", "llama-cli"))
+        (bindir / "notes.txt").write_text("hi", encoding="utf-8")
+        rc, out, _ = self._run(["use", "prog", "v1"])
+        self.assertEqual(rc, 0)
+        link = Path(self.tmp) / "programs" / "prog"
+        self.assertTrue(link.is_dir())
+        self.assertFalse(link.is_symlink())
+        self.assertEqual((link / "llama").resolve(), (bindir / "llama").resolve())
+        self.assertTrue((link / "notes.txt").is_symlink())
+        self.assertIn("exposed: llama, llama-cli", out)
+        self.assertEqual(load("prog").current, "v1")
+
+    def test_use_shim_switches_versions(self):
+        self._register(link_mode="shim")
+        v1bin = self._add_version("v1", executables=("tool",))
+        v2bin = self._add_version("v2", executables=("tool",))
+        self._run(["use", "prog", "v1"])
+        rc, _, _ = self._run(["use", "prog", "v2"])
+        self.assertEqual(rc, 0)
+        link = Path(self.tmp) / "programs" / "prog"
+        self.assertEqual((link / "tool").resolve(), (v2bin / "tool").resolve())
+
+    def test_use_shim_resolve_stays_in_ssvs_home(self):
+        self._register(link_mode="shim")
+        self._add_version("v1")
+        self._run(["use", "prog", "v1"])
+        link = Path(self.tmp) / "programs" / "prog"
+        self.assertEqual(link.resolve(), link)
+
+    def test_unregister_shim_leaves_nothing(self):
+        self._register(link_mode="shim")
+        self._add_version("v1")
+        self._run(["use", "prog", "v1"])
+        rc, _, _ = self._run(["unregister", "prog"])
+        self.assertEqual(rc, 0)
+        programs = Path(self.tmp) / "programs"
+        self.assertFalse((programs / "prog").exists())
+        self.assertEqual(list(programs.iterdir()), [])
 
 
 if __name__ == "__main__":

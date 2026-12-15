@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from ssvs.symlink import (
     SymlinkError,
@@ -14,7 +15,9 @@ from ssvs.symlink import (
     link_path,
     programs_dir,
     remove_link,
+    remove_shim,
     set_link,
+    set_shim,
     validate_target,
 )
 
@@ -26,6 +29,17 @@ def _make_bin_dir(base: Path, name: str = "bin") -> Path:
     exe = directory / "prog"
     exe.write_text("#!/bin/sh\necho hi\n", encoding="utf-8")
     exe.chmod(0o755)
+    return directory
+
+
+def _make_mixed_bin_dir(base: Path, name: str = "bin") -> Path:
+    """Create a bin dir with an executable, a plain file, and a subdirectory."""
+    directory = base / name
+    (directory / "sub").mkdir(parents=True)
+    exe = directory / "prog"
+    exe.write_text("#!/bin/sh\necho hi\n", encoding="utf-8")
+    exe.chmod(0o755)
+    (directory / "notes.txt").write_text("hi", encoding="utf-8")
     return directory
 
 
@@ -138,6 +152,100 @@ class SymlinkManagerTests(unittest.TestCase):
     def test_no_tmp_files_left(self):
         set_link("p", _make_bin_dir(Path(self.tmp)))
         self.assertEqual(list(programs_dir().glob(".*.tmp")), [])
+
+    def test_set_shim_creates_real_dir_with_symlinks(self):
+        source = _make_mixed_bin_dir(Path(self.tmp))
+        set_shim("prog", source)
+        link = link_path("prog")
+        self.assertTrue(link.is_dir())
+        self.assertFalse(link.is_symlink())
+        self.assertEqual((link / "prog").resolve(), (source / "prog").resolve())
+        self.assertTrue((link / "notes.txt").is_symlink())
+        self.assertTrue((link / "sub").is_symlink())
+
+    def test_set_shim_replaces_contents(self):
+        v1 = _make_mixed_bin_dir(Path(self.tmp), "v1")
+        v2bin = Path(self.tmp) / "v2" / "bin"
+        v2bin.mkdir(parents=True)
+        exe = v2bin / "other"
+        exe.write_text("#!/bin/sh\n", encoding="utf-8")
+        exe.chmod(0o755)
+        set_shim("prog", v1)
+        set_shim("prog", v2bin)
+        link = link_path("prog")
+        self.assertFalse((link / "prog").exists())
+        self.assertEqual((link / "other").resolve(), exe.resolve())
+
+    def test_set_shim_bad_target_leaves_existing_intact(self):
+        source = _make_mixed_bin_dir(Path(self.tmp))
+        set_shim("prog", source)
+        with self.assertRaises(SymlinkError):
+            set_shim("prog", Path(self.tmp) / "missing")
+        self.assertEqual(
+            (link_path("prog") / "prog").resolve(), (source / "prog").resolve()
+        )
+
+    def test_set_shim_no_executable_raises(self):
+        empty = Path(self.tmp) / "empty"
+        empty.mkdir()
+        with self.assertRaises(SymlinkError):
+            set_shim("prog", empty)
+
+    def test_set_shim_staging_failure_leaves_previous_intact(self):
+        source = _make_mixed_bin_dir(Path(self.tmp))
+        set_shim("prog", source)
+        with mock.patch("os.symlink", side_effect=OSError("boom")):
+            with self.assertRaises(OSError):
+                set_shim("prog", source)
+        self.assertEqual(
+            (link_path("prog") / "prog").resolve(), (source / "prog").resolve()
+        )
+        self.assertFalse((programs_dir() / ".prog.shim.tmp").exists())
+
+    def test_set_shim_cleans_leftovers(self):
+        source = _make_mixed_bin_dir(Path(self.tmp))
+        set_shim("prog", source)
+        tmpdir = programs_dir() / ".prog.shim.tmp"
+        tmpdir.mkdir()
+        (tmpdir / "stale").symlink_to(source / "prog")
+        olddir = programs_dir() / ".prog.old"
+        olddir.mkdir()
+        (olddir / "stale").symlink_to(source / "prog")
+        set_shim("prog", source)
+        self.assertFalse(tmpdir.exists())
+        self.assertFalse(olddir.exists())
+
+    def test_set_shim_leftover_real_dir_raises(self):
+        source = _make_mixed_bin_dir(Path(self.tmp))
+        set_shim("prog", source)
+        olddir = programs_dir() / ".prog.old"
+        olddir.mkdir()
+        (olddir / "real").mkdir()
+        with self.assertRaises(SymlinkError):
+            set_shim("prog", source)
+        self.assertEqual(
+            (link_path("prog") / "prog").resolve(), (source / "prog").resolve()
+        )
+
+    def test_remove_shim_leaves_nothing(self):
+        source = _make_mixed_bin_dir(Path(self.tmp))
+        set_shim("prog", source)
+        remove_shim("prog")
+        self.assertFalse(link_path("prog").exists())
+        self.assertEqual(list(programs_dir().iterdir()), [])
+
+    def test_remove_shim_missing_is_noop(self):
+        remove_shim("ghost")
+        self.assertFalse(link_path("ghost").exists())
+
+    def test_remove_shim_refuses_real_directory(self):
+        source = _make_mixed_bin_dir(Path(self.tmp))
+        set_shim("prog", source)
+        (link_path("prog") / "real").mkdir()
+        with self.assertRaises(SymlinkError):
+            remove_shim("prog")
+        self.assertTrue(link_path("prog").is_dir())
+        self.assertTrue((link_path("prog") / "prog").is_symlink())
 
 
 if __name__ == "__main__":

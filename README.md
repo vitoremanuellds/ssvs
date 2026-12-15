@@ -76,6 +76,25 @@ Remove a program — config and symlink, then regenerate `init.bash`:
 
     ssvs unregister llama.cpp
 
+## Link modes
+
+`register --link-mode` chooses how `programs/<program>` exposes the active
+version:
+
+- `shim` (default): a **real directory** whose entries are symlinks to the
+  active version's bin files and directories. The path is genuinely real —
+  `Path.resolve()` of it never leaves `$SSVS_HOME` — so external tools that
+  canonicalize the path at setup time keep working across version flips.
+- `symlink`: `programs/<program>` is a symlink to the version's bin directory
+  (the original behavior).
+
+Shim switches build the new contents in a staging directory, then swap via
+`os.replace` (old directory aside, staging into place, old removed); a process
+listing the directory mid-swap may briefly see it missing — the window is
+tiny. Shim contents are symlinks, never hard links, so writes through the shim
+never touch the source version's files. `unregister` removes the shim
+unlink-only and refuses to recurse into real directories.
+
 ## Notes
 
 - Versions are directories under the registered folder, discovered at runtime —

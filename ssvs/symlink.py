@@ -106,6 +106,84 @@ def remove_link(program: str) -> None:
         link.unlink()
 
 
+def _clear_unlink_only(directory: Path) -> None:
+    """Unlink every entry of ``directory``, refusing real directories.
+
+    Never follows into directories: a real-directory entry raises
+    :class:`SymlinkError` before anything is removed, so a refused clear
+    leaves the contents untouched.
+    """
+    for entry in directory.iterdir():
+        if entry.is_dir() and not entry.is_symlink():
+            raise SymlinkError(f"refusing to remove a real directory: {entry}")
+    for entry in directory.iterdir():
+        entry.unlink()
+
+
+def _discard(path: Path) -> None:
+    """Remove ``path`` (file, symlink, or directory) without following links.
+
+    Directories are cleared unlink-only then ``rmdir``'d; a real directory
+    nested deeper raises :class:`SymlinkError`. A missing path is a no-op.
+    """
+    if not (path.is_symlink() or path.exists()):
+        return
+    if path.is_dir() and not path.is_symlink():
+        _clear_unlink_only(path)
+        path.rmdir()
+    else:
+        path.unlink()
+
+
+def set_shim(program: str, target: Path) -> None:
+    """Populate ``programs/<program>`` as a real directory of symlinks into ``target``.
+
+    Creates one symlink per entry of ``target`` — every regular file
+    (executable or not) and every subdirectory — so the directory path is
+    genuinely real and nothing at the top level resolves away from
+    ``$SSVS_HOME``. Links are symlinks, never hard links: writes through the
+    shim never mutate the source version's files.
+
+    The new contents are built in a staging directory
+    (``.<program>.shim.tmp``), then swapped: an existing directory or symlink
+    is moved aside to ``.<program>.old``, staging replaces the final path via
+    ``os.replace``, and ``.old`` is removed. The window where the directory
+    is missing is tiny (two ``os.replace`` calls), but a reader listing the
+    directory mid-swap may briefly observe it absent. Any failure while
+    building staging removes the staging directory and leaves an existing
+    shim untouched. Leftover staging/old directories from a crashed run are
+    cleaned first, unlink-only; a real directory inside raises.
+    """
+    validate_target(target)
+    directory = programs_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    link = link_path(program)
+    staging = directory / f".{program}.shim.tmp"
+    old = directory / f".{program}.old"
+    _discard(staging)
+    _discard(old)
+    staging.mkdir()
+    try:
+        for entry in target.iterdir():
+            os.symlink(entry, staging / entry.name)
+    except BaseException:
+        _discard(staging)
+        raise
+    if link.is_symlink() or link.exists():
+        os.replace(link, old)
+    os.replace(staging, link)
+    _discard(old)
+
+
+def remove_shim(program: str) -> None:
+    """Remove the shim directory for ``program``, unlinking its entries.
+
+    Never recurse-deletes: a real directory nested inside the shim raises
+    :class:`SymlinkError`. Idempotent — does nothing when no shim exists.
+    """
+    _discard(link_path(program))
+
+
 def current_target(program: str) -> Optional[Path]:
     """The directory ``programs/<program>`` points at, or ``None`` if no link.
 

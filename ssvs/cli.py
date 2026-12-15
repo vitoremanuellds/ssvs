@@ -13,7 +13,9 @@ from .symlink import (
     current_target,
     list_executables,
     remove_link,
+    remove_shim,
     set_link,
+    set_shim,
     validate_target,
 )
 from .versions import list_versions
@@ -71,7 +73,10 @@ def _cmd_use(args: argparse.Namespace) -> int:
         )
     bin_dir = Path(os.path.normpath(version_dir / config.bin_path))
     validate_target(bin_dir)
-    set_link(args.program, bin_dir)
+    if config.link_mode == "shim":
+        set_shim(args.program, bin_dir)
+    else:
+        set_link(args.program, bin_dir)
     config.current = version
     save(args.program, config)
     generate()
@@ -80,9 +85,12 @@ def _cmd_use(args: argparse.Namespace) -> int:
 
 
 def _cmd_unregister(args: argparse.Namespace) -> int:
-    """Remove a program's config and symlink, then regenerate init.bash."""
-    load(args.program)
-    remove_link(args.program)
+    """Remove a program's config and exposure (shim or symlink), regenerate init.bash."""
+    config = load(args.program)
+    if config.link_mode == "shim":
+        remove_shim(args.program)
+    else:
+        remove_link(args.program)
     delete(args.program)
     generate()
     print(f"unregistered {args.program}")
