@@ -68,6 +68,24 @@ class CliTests(unittest.TestCase):
         self._run(["register", "prog", str(self.folder)])
         self.assertEqual(load("prog").bin_path, ".")
 
+    def test_register_default_link_mode(self):
+        self._run(["register", "prog", str(self.folder)])
+        self.assertEqual(load("prog").link_mode, "shim")
+
+    def test_register_link_mode_shim(self):
+        rc, _, _ = self._run(
+            ["register", "prog", str(self.folder), "--link-mode", "shim"]
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(load("prog").link_mode, "shim")
+
+    def test_register_invalid_link_mode(self):
+        with self.assertRaises(SystemExit) as ctx:
+            self._run(
+                ["register", "prog", str(self.folder), "--link-mode", "hardlink"]
+            )
+        self.assertEqual(ctx.exception.code, 2)
+
     def test_register_resolves_current_folder(self):
         rc, _, _ = self._run(["register", "prog", "."])
         self.assertEqual(rc, 0)

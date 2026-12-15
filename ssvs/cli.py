@@ -35,6 +35,7 @@ def _cmd_register(args: argparse.Namespace) -> int:
             folder=str(folder),
             current=None,
             bin_path=args.bin_path,
+            link_mode=args.link_mode,
         ),
     )
     generate()
@@ -144,6 +145,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--bin-path",
         default=".",
         help="inner path holding the executables (default: %(default)s)",
+    )
+    register.add_argument(
+        "--link-mode",
+        choices=["symlink", "shim"],
+        default="shim",
+        help="how the active version is exposed (default: %(default)s)",
     )
     register.set_defaults(handler=_cmd_register)
 

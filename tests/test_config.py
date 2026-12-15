@@ -65,6 +65,37 @@ class ConfigStoreTests(unittest.TestCase):
         with self.assertRaises(ConfigError):
             validate(Config(program="p", folder="", current=None, bin_path="bin"))
 
+    def test_link_mode_default_when_missing(self):
+        configs_dir().mkdir(parents=True, exist_ok=True)
+        (configs_dir() / "old.json").write_text(
+            '{"program": "old", "folder": "/x", "current": null, "bin_path": "bin"}',
+            encoding="utf-8",
+        )
+        self.assertEqual(load("old").link_mode, "shim")
+
+    def test_link_mode_invalid_raises_on_load(self):
+        configs_dir().mkdir(parents=True, exist_ok=True)
+        (configs_dir() / "bad.json").write_text(
+            '{"program": "bad", "folder": "/x", "current": null, '
+            '"bin_path": "bin", "link_mode": "hardlink"}',
+            encoding="utf-8",
+        )
+        with self.assertRaises(ConfigError):
+            load("bad")
+
+    def test_link_mode_invalid_raises_on_save(self):
+        cfg = Config(program="p", folder="/x", current=None, bin_path="bin", link_mode="nope")
+        with self.assertRaises(ConfigError):
+            validate(cfg)
+        with self.assertRaises(ConfigError):
+            save("p", cfg)
+
+    def test_link_mode_roundtrip(self):
+        cfg = Config(program="p", folder="/x", current=None, bin_path="bin", link_mode="shim")
+        save("p", cfg)
+        self.assertEqual(load("p"), cfg)
+        self.assertEqual(load("p").link_mode, "shim")
+
     def test_list_programs(self):
         save("a", Config(program="a", folder="/x", current=None, bin_path="bin"))
         save("b", Config(program="b", folder="/y", current=None, bin_path="bin"))

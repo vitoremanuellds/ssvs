@@ -27,6 +27,10 @@ class Config:
     folder: str
     current: Optional[str]
     bin_path: str
+    link_mode: str = "shim"
+
+
+LINK_MODES = ("symlink", "shim")
 
 
 def base_dir() -> Path:
@@ -56,6 +60,11 @@ def validate(config: Config) -> None:
         raise ConfigError("config.bin_path must be a non-empty string")
     if config.current is not None and not isinstance(config.current, str):
         raise ConfigError("config.current must be a string or null")
+    if config.link_mode not in LINK_MODES:
+        raise ConfigError(
+            f"config.link_mode must be one of {', '.join(LINK_MODES)}, "
+            f"got '{config.link_mode}'"
+        )
 
 
 def load(program: str) -> Config:
@@ -78,6 +87,7 @@ def load(program: str) -> Config:
         folder=data.get("folder", ""),
         current=data.get("current"),
         bin_path=data.get("bin_path", ""),
+        link_mode=data.get("link_mode", "shim"),
     )
     validate(config)
     config.folder = os.path.expanduser(config.folder)
