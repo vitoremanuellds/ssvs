@@ -283,6 +283,29 @@ class CliTests(unittest.TestCase):
         self.assertEqual(out.strip(), "v1")
         self.assertIn("warning", err)
 
+    def test_current_shim_match_silent(self):
+        self._register(link_mode="shim")
+        self._add_version("v1")
+        self._run(["use", "prog", "v1"])
+        rc, out, err = self._run(["current", "prog"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.strip(), "v1")
+        self.assertEqual(err, "")
+
+    def test_current_shim_mismatch_warns_config_wins(self):
+        self._register(link_mode="shim")
+        self._add_version("v1")
+        v2bin = self._add_version("v2")
+        self._run(["use", "prog", "v1"])
+        link = Path(self.tmp) / "programs" / "prog"
+        (link / "tool").unlink()
+        os.symlink(v2bin / "tool", link / "tool")
+        rc, out, err = self._run(["current", "prog"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.strip(), "v1")
+        self.assertIn("warning", err)
+        self.assertIn("shim", err)
+
     def test_current_read_only(self):
         self._register()
         self._add_version("v1")

@@ -16,6 +16,7 @@ from .symlink import (
     remove_shim,
     set_link,
     set_shim,
+    shim_matches,
     validate_target,
 )
 from .versions import list_versions
@@ -127,10 +128,16 @@ def _cmd_current(args: argparse.Namespace) -> int:
     expected = os.path.normpath(
         Path(config.folder) / config.current / config.bin_path
     )
-    target = current_target(args.program)
-    if target is None or os.path.normpath(target) != expected:
+    if config.link_mode == "shim":
+        agrees = shim_matches(args.program, Path(expected))
+        noun = "shim"
+    else:
+        target = current_target(args.program)
+        agrees = target is not None and os.path.normpath(target) == expected
+        noun = "symlink"
+    if not agrees:
         print(
-            f"ssvs: warning: symlink for '{args.program}' disagrees with "
+            f"ssvs: warning: {noun} for '{args.program}' disagrees with "
             f"config current '{config.current}'",
             file=sys.stderr,
         )

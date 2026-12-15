@@ -175,6 +175,24 @@ def set_shim(program: str, target: Path) -> None:
     _discard(old)
 
 
+def shim_matches(program: str, bin_dir: Path) -> bool:
+    """True if the shim directory for ``program`` points into ``bin_dir``.
+
+    The shim must be a real directory (not a symlink) holding at least one
+    entry, and every entry must resolve under ``bin_dir`` — extra entries
+    resolving elsewhere count as a mismatch. Dangling symlinks resolve
+    (non-strictly) outside ``bin_dir`` and so mismatch.
+    """
+    link = link_path(program)
+    if not link.is_dir() or link.is_symlink():
+        return False
+    resolved_bin = bin_dir.resolve()
+    entries = list(link.iterdir())
+    if not entries:
+        return False
+    return all(entry.resolve().is_relative_to(resolved_bin) for entry in entries)
+
+
 def remove_shim(program: str) -> None:
     """Remove the shim directory for ``program``, unlinking its entries.
 

@@ -18,6 +18,7 @@ from ssvs.symlink import (
     remove_shim,
     set_link,
     set_shim,
+    shim_matches,
     validate_target,
 )
 
@@ -246,6 +247,32 @@ class SymlinkManagerTests(unittest.TestCase):
             remove_shim("prog")
         self.assertTrue(link_path("prog").is_dir())
         self.assertTrue((link_path("prog") / "prog").is_symlink())
+
+    def test_shim_matches_true_after_set_shim(self):
+        source = _make_mixed_bin_dir(Path(self.tmp))
+        set_shim("prog", source)
+        self.assertTrue(shim_matches("prog", source))
+
+    def test_shim_matches_false_when_entry_repointed(self):
+        source = _make_mixed_bin_dir(Path(self.tmp))
+        other = _make_bin_dir(Path(self.tmp), "other")
+        set_shim("prog", source)
+        (link_path("prog") / "prog").unlink()
+        os.symlink(other / "prog", link_path("prog") / "prog")
+        self.assertFalse(shim_matches("prog", source))
+
+    def test_shim_matches_false_when_missing(self):
+        self.assertFalse(shim_matches("ghost", Path(self.tmp) / "bin"))
+
+    def test_shim_matches_false_when_symlink_exposure(self):
+        target = _make_bin_dir(Path(self.tmp))
+        set_link("prog", target)
+        self.assertFalse(shim_matches("prog", target))
+
+    def test_shim_matches_false_when_empty(self):
+        programs_dir().mkdir(parents=True, exist_ok=True)
+        link_path("prog").mkdir()
+        self.assertFalse(shim_matches("prog", Path(self.tmp) / "bin"))
 
 
 if __name__ == "__main__":
