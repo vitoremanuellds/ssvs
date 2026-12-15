@@ -55,7 +55,6 @@ laaw task status 26-12-10-1905 planning
 ```
 
 <!-- laaw:end -->
-
 ## Git Workflow
 
 - Every task gets its own branch, created from `main` before implementation starts.
