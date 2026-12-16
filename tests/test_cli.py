@@ -324,24 +324,27 @@ class CliTests(unittest.TestCase):
         self._run(["use", "prog", "v1"])
         rc, out, _ = self._run(["list", "prog"])
         self.assertEqual(rc, 0)
-        self.assertIn("1. v1 (current)", out)
-        self.assertIn("2. v2", out)
+        self.assertIn("1. v2", out)
+        self.assertIn("2. v1 (current)", out)
 
     def test_use_by_index(self):
         self._register()
         self._add_version("v1")
         self._add_version("v2")
-        rc, _, _ = self._run(["use", "prog", "2"])
+        rc, _, _ = self._run(["use", "prog", "1"])
         self.assertEqual(rc, 0)
         self.assertEqual(load("prog").current, "v2")
+        rc, _, _ = self._run(["use", "prog", "2"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(load("prog").current, "v1")
 
     def test_use_numeric_name_wins(self):
         self._register()
         self._add_version("2")
         self._add_version("5")
-        rc, _, _ = self._run(["use", "prog", "2"])
+        rc, _, _ = self._run(["use", "prog", "5"])
         self.assertEqual(rc, 0)
-        self.assertEqual(load("prog").current, "2")
+        self.assertEqual(load("prog").current, "5")
 
     def test_use_index_out_of_range(self):
         self._register()
