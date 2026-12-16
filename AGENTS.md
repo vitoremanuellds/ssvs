@@ -60,3 +60,5 @@ laaw task status 26-12-10-1905 planning
 - Every task gets its own branch, created from `main` before implementation starts.
 - Branch naming: `task/<slug>` (e.g. `task/config-store`).
 - Merge back to `main` once the task is `done`, then delete the branch.
+- Never commit before the user has reviewed and approved the changes — present
+  the diff, wait for their go-ahead, and only then commit (and merge at `done`).
