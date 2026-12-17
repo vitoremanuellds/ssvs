@@ -1,7 +1,7 @@
 ## Resume
 - Covers: Implementation spec for ssvs — design decisions, invariants, config schema, command contracts, edge cases, acceptance criteria
 - Entry points: architecture.md (layout + commands), project.md (mission + stack)
-- State: Design spec complete; config + symlink + init + CLI implemented with two link modes (`shim` default, `symlink`) (`ssvs/cli.py`; `register`, `init`, `use`, `unregister`, `list` and `current` commands)
+- State: Design spec complete; config + symlink + init + CLI implemented with two link modes (`shim` default, `symlink`) and a stdlib pager — interactive `use` pickers, paginated lists (`ssvs/cli.py`, `ssvs/pager.py`; `register`, `init`, `use`, `unregister`, `list` and `current` commands)
 
 ## Purpose
 
@@ -20,6 +20,8 @@ ssvs is a dependency-free Python CLI that switches between locally downloaded so
 | PATH wiring | Generated `init.bash` sourced from rc | The rc line never changes; mutations regenerate the file |
 | Language | Python 3 + argparse | Stdlib-only; fast to iterate |
 | Base directory | `$SSVS_HOME` env var, default `~/.ssvs` | Keeps the real home untouched in tests; single source of truth for all paths |
+| Version ordering | Newest-first natural order: digit runs compared numerically; index 1 = newest | `b5000` before `b4000`, `v1.10` before `v1.9`; deterministic tie-break by full name; mtime ordering rejected (unreliable) |
+| Paging / selection | Line-based pager: ENTER next, `p` prev, `q` stop, number + ENTER selects; no raw mode, no arrow-key TUI | Stdlib-only, pipeable, testable; number input over arrow keys (TUI deferred) |
 
 ## Invariants (must hold after every operation)
 
@@ -45,10 +47,12 @@ ssvs is a dependency-free Python CLI that switches between locally downloaded so
 Each command validates before mutating and fails loudly with a clear message; none silently half-applies.
 
 - **register** — folder must exist and the program must not already be registered; folder is stored as a resolved absolute path (`~` and relative paths like `.` expanded); takes an optional `--bin-path` (default `.`) and `--link-mode` (default `shim`); writes config and regenerates `init.bash`; creates no exposure (`use` activates).
-- **list** — read-only; never mutates; prints each program's current version (or `(none)`), or one program's numbered version list (`<i>. <version>`, current marked); surfaces a missing folder as a warning.
-- **use** — the arg is a version name or a 1-based index into the sorted version list (name wins on numeric clash; out-of-range or empty-folder errors); the resolved version must be an existing dir; resolved `bin_path` must exist and contain ≥1 executable; exposes per `link_mode` (shim build + atomic swap, or symlink flip), updates `current`, regenerates `init.bash`, prints the exposed executables (`exposed: <names>`).
+- **list [program] [--page-size N]** — read-only; never mutates; both forms paginate (non-TTY prints everything): with no program, numbered `<program>: <current>` rows (`(none)` when unset); with a program, its version list numbered newest-first (`<i>. <version>`, index 1 = newest, current marked); surfaces a missing folder as a warning.
+- **use [program] [version] [--page-size N]** — explicit path (both args): the version arg is a name or a 1-based index into the newest-first natural-ordered list (name wins on numeric clash; out-of-range or empty-folder errors); never prompts, never pages (a negative `--page-size` is still rejected). Missing args, TTY: program picker then version picker — numbered lists, global indices across pages, a number + ENTER selects, current marked `(current)`; cancel (`q` / EOF / Ctrl-C / ENTER on last page) -> `ssvs: cancelled` on stderr, exit 1, nothing changes; zero programs or zero versions -> error, exit 1. Missing args, non-TTY: print the full list (programs, or the program's versions), then exit 1 with advice — never prompts. Activation (shared by all paths): the resolved version must be an existing dir; resolved `bin_path` must exist and contain ≥1 executable; exposes per `link_mode` (shim build + atomic swap, or symlink flip), updates `current`, regenerates `init.bash`, prints the exposed executables (`exposed: <names>`).
 - **unregister** — removes config + exposure per `link_mode`, regenerates `init.bash`; shim removal is unlink-only and refuses real directories inside; fails if the program is not registered (nothing changed).
 - **current** — read-only; prints the active version (`(none)` if none is active); verifies the exposure per mode (shim: every entry resolves under the current bin dir; symlink: target equals the expected path), warning on stderr when they disagree; config wins.
+
+**Paging (`--page-size` on `list` and `use`)** — an explicit N applies on a TTY only (non-TTY always prints everything); `0` prints everything without prompting; a negative value is rejected (exit 1) on every path, including explicit `use` where the resolved size is unused. Default page size: terminal height (fallback 20). A list that fits on one page prints with no prompt; pickers always prompt (`choice: `), because the selection is the input. Numbers stay global across pages.
 
 ## Edge cases to handle
 
