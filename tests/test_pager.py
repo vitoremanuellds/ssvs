@@ -140,7 +140,7 @@ class PaginateTests(unittest.TestCase):
     def test_ctrl_c_returns_none(self):
         stdout = io.StringIO()
         result = paginate(
-            ["a", "b"],
+            ["a", "b", "c"],  # two pages, so the read (and interrupt) happens
             str,
             page_size=2,
             input_stream=_InterruptingStream(),
@@ -187,6 +187,68 @@ class PaginateTests(unittest.TestCase):
         )
         self.assertIn("1. <x>", out)
         self.assertIn("2. <y>", out)
+
+    def test_single_page_list_prints_without_prompt(self):
+        stdin = io.StringIO("q\n")
+        stdout = io.StringIO()
+        result = paginate(
+            ["a", "b"], str, page_size=5, input_stream=stdin, output_stream=stdout
+        )
+        self.assertIsNone(result)
+        self.assertEqual(stdin.getvalue(), "q\n")  # never read
+        out = stdout.getvalue()
+        self.assertIn("1. a", out)
+        self.assertNotIn("choice:", out)
+        self.assertNotIn("[ENTER]", out)
+
+    def test_single_page_picker_still_prompts(self):
+        stdin = io.StringIO("2\n")
+        stdout = io.StringIO()
+        result = paginate(
+            ["a", "b"],
+            str,
+            page_size=5,
+            input_stream=stdin,
+            output_stream=stdout,
+            allow_select=True,
+        )
+        self.assertEqual(result, "b")
+        out = stdout.getvalue()
+        self.assertIn("choice:", out)
+        self.assertIn("[n] select", out)
+        self.assertNotIn("[p] prev", out)  # no-op on a single page
+
+    def test_prompt_prefix_printed_before_each_read(self):
+        _, out = self.run_paginate(
+            ["a", "b", "c", "d"], page_size=2, commands=["", "q"]
+        )
+        self.assertEqual(out.count("choice: "), 2)
+
+    def test_hint_omits_prev_on_first_page(self):
+        _, out = self.run_paginate(
+            ["a", "b", "c", "d"], page_size=2, commands=["", "q"]
+        )
+        self.assertIn("[ENTER] next · [q] quit", out)
+        self.assertIn("[ENTER] done · [p] prev · [q] quit", out)
+
+    def test_blocks_separated_by_blank_lines(self):
+        _, out = self.run_paginate(
+            ["a", "b"], page_size=5, commands=["q"], allow_select=True
+        )
+        self.assertIn("2. b\n\n[n] select", out)
+        self.assertIn("[q] quit\n\nchoice: ", out)
+
+    def test_prompt_line_closed_after_selection(self):
+        _, out = self.run_paginate(
+            ["a", "b", "c"], page_size=2, commands=["2"], allow_select=True
+        )
+        self.assertTrue(out.endswith("choice: \n"))
+
+    def test_next_page_follows_terminated_prompt_line(self):
+        _, out = self.run_paginate(
+            ["a", "b", "c", "d"], page_size=2, commands=["", "q"]
+        )
+        self.assertIn("choice: \n3. c", out)
 
 
 if __name__ == "__main__":

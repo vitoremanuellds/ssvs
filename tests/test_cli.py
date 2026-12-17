@@ -4,13 +4,22 @@ import contextlib
 import io
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from ssvs import cli, symlink
 from ssvs.config import ConfigError, load
 from ssvs.init import init_path
+
+
+class _FakeTTY(io.StringIO):
+    """A StringIO that reports itself as a TTY."""
+
+    def isatty(self) -> bool:
+        return True
 
 
 class CliTests(unittest.TestCase):
@@ -33,6 +42,15 @@ class CliTests(unittest.TestCase):
         err = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = cli.main(argv)
+        return rc, out.getvalue(), err.getvalue()
+
+    def _run_tty(self, argv, stdin_text):
+        out = io.StringIO()
+        err = io.StringIO()
+        stdin = _FakeTTY(stdin_text)
+        with mock.patch.object(sys, "stdin", stdin):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = cli.main(argv)
         return rc, out.getvalue(), err.getvalue()
 
     def _register(self, program="prog", bin_path=".", link_mode="symlink"):
@@ -406,6 +424,157 @@ class CliTests(unittest.TestCase):
         programs = Path(self.tmp) / "programs"
         self.assertFalse((programs / "prog").exists())
         self.assertEqual(list(programs.iterdir()), [])
+
+    def test_list_page_size_zero_prints_all(self):
+        self._register()
+        for version in ("v1", "v2", "v3"):
+            self._add_version(version)
+        rc, out, _ = self._run(["list", "prog", "--page-size", "0"])
+        self.assertEqual(rc, 0)
+        self.assertIn("1. v3", out)
+        self.assertIn("3. v1", out)
+        self.assertNotIn("[ENTER]", out)
+
+    def test_list_negative_page_size_exits_one(self):
+        self._register()
+        rc, _, err = self._run(["list", "prog", "--page-size", "-1"])
+        self.assertEqual(rc, 1)
+        self.assertIn("page size", err)
+
+    def test_list_pages_on_tty(self):
+        self._register()
+        for version in ("v1", "v2", "v3", "v4"):
+            self._add_version(version)
+        rc, out, _ = self._run_tty(["list", "prog", "--page-size", "2"], "\n\n")
+        self.assertEqual(rc, 0)
+        self.assertIn("1. v4", out)
+        self.assertIn("4. v1", out)
+        self.assertIn("[ENTER] done", out)
+
+    def test_list_p_goes_back_a_page(self):
+        self._register()
+        for version in ("v1", "v2", "v3", "v4"):
+            self._add_version(version)
+        rc, out, _ = self._run_tty(["list", "prog", "--page-size", "2"], "p\n\n")
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.count("1. v4"), 2)
+        self.assertEqual(out.count("3. v2"), 1)
+
+    def test_list_q_stops_early(self):
+        self._register()
+        for version in ("v1", "v2", "v3", "v4"):
+            self._add_version(version)
+        rc, out, _ = self._run_tty(["list", "prog", "--page-size", "2"], "q\n")
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.count("1. v4"), 1)
+        self.assertNotIn("3. v2", out)
+
+    def test_list_programs_page_on_tty(self):
+        self._register("alpha")
+        self._register("beta")
+        self._register("gamma")
+        rc, out, _ = self._run_tty(["list", "--page-size", "2"], "\n")
+        self.assertEqual(rc, 0)
+        self.assertIn("1. alpha", out)
+        self.assertIn("3. gamma", out)
+
+    def test_use_no_args_non_tty_prints_programs_and_fails(self):
+        self._register("alpha")
+        self._register("beta")
+        rc, out, err = self._run(["use"])
+        self.assertEqual(rc, 1)
+        self.assertIn("alpha", out)
+        self.assertIn("beta", out)
+        self.assertIn("pass program and version", err)
+
+    def test_use_program_only_non_tty_prints_versions_and_fails(self):
+        self._register()
+        self._add_version("v1")
+        self._add_version("v2")
+        rc, out, err = self._run(["use", "prog"])
+        self.assertEqual(rc, 1)
+        self.assertIn("1. v2", out)
+        self.assertIn("2. v1", out)
+        self.assertIn("pass version", err)
+
+    def test_use_explicit_negative_page_size_exits_one(self):
+        self._register()
+        self._add_version("v1")
+        rc, _, err = self._run(["use", "prog", "v1", "--page-size", "-1"])
+        self.assertEqual(rc, 1)
+        self.assertIn("page size", err)
+
+    def test_use_no_programs_registered(self):
+        rc, _, err = self._run_tty(["use"], "1\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("no programs registered", err)
+
+    def test_use_picker_selects_program_then_version(self):
+        self._register("alpha")
+        self._register("beta")
+        self._add_version("v1")
+        self._add_version("v2")
+        rc, out, _ = self._run_tty(["use"], "2\n2\n")
+        self.assertEqual(rc, 0)
+        self.assertEqual(load("beta").current, "v1")
+        self.assertIsNone(load("alpha").current)
+        self.assertIn("exposed: tool", out)
+
+    def test_use_version_picker_index_one_is_newest(self):
+        self._register()
+        self._add_version("v1")
+        self._add_version("v2")
+        rc, _, _ = self._run_tty(["use", "prog"], "1\n")
+        self.assertEqual(rc, 0)
+        self.assertEqual(load("prog").current, "v2")
+
+    def test_use_picker_cancel_q(self):
+        self._register()
+        self._add_version("v1")
+        self._add_version("v2")
+        rc, _, err = self._run_tty(["use"], "q\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("cancelled", err)
+        self.assertIsNone(load("prog").current)
+
+    def test_use_picker_cancel_eof(self):
+        self._register()
+        self._add_version("v1")
+        rc, _, err = self._run_tty(["use"], "")
+        self.assertEqual(rc, 1)
+        self.assertIn("cancelled", err)
+        self.assertIsNone(load("prog").current)
+
+    def test_use_picker_version_cancel_leaves_state(self):
+        self._register()
+        self._add_version("v1")
+        self._run(["use", "prog", "v1"])
+        rc, _, err = self._run_tty(["use", "prog"], "q\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("cancelled", err)
+        self.assertEqual(load("prog").current, "v1")
+
+    def test_use_picker_zero_versions(self):
+        self._register()
+        rc, _, err = self._run_tty(["use", "prog"], "1\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("no versions", err)
+
+    def test_use_picker_unknown_program(self):
+        rc, _, err = self._run_tty(["use", "ghost"], "1\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("no config", err)
+
+    def test_use_picker_pages_with_global_indices(self):
+        self._register()
+        for version in ("v1", "v2", "v3"):
+            self._add_version(version)
+        self._run(["use", "prog", "v1"])
+        rc, out, _ = self._run_tty(["use", "prog", "--page-size", "2"], "\n3\n")
+        self.assertEqual(rc, 0)
+        self.assertIn("3. v1 (current)", out)
+        self.assertIn("[ENTER] cancel", out)
+        self.assertEqual(load("prog").current, "v1")
 
 
 if __name__ == "__main__":

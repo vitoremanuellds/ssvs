@@ -49,8 +49,12 @@ def resolve_page_size(
     return value
 
 
-def _hint(allow_select: bool, is_last: bool) -> str:
-    """Build the control-hint line printed after each page."""
+def _hint(allow_select: bool, is_first: bool, is_last: bool) -> str:
+    """Build the control-hint line printed after each page.
+
+    ``[p] prev`` is omitted on the first page — it is a no-op there — so the
+    hint only lists controls that actually do something.
+    """
     parts = []
     if allow_select:
         parts.append("[n] select")
@@ -58,7 +62,8 @@ def _hint(allow_select: bool, is_last: bool) -> str:
         parts.append("[ENTER] done" if not allow_select else "[ENTER] cancel")
     else:
         parts.append("[ENTER] next")
-    parts.append("[p] prev")
+    if not is_first:
+        parts.append("[p] prev")
     parts.append("[q] quit")
     return " · ".join(parts)
 
@@ -86,6 +91,13 @@ def paginate(
         is in range; otherwise the current page is re-printed unchanged.
       - EOF or Ctrl-C: stop (returns ``None``).
 
+    Each page prints as a block — items, blank line, hint, blank line — then a
+    ``choice: `` prompt before the pager reads. Once the input arrives, a
+    newline closes the prompt line, so later output never runs into it. When
+    every item fits on one page and ``allow_select`` is false, the items print
+    with no hint and no prompt and the pager returns ``None`` without reading;
+    a one-page picker still prompts, because the selection *is* the input.
+
     Returns the selected item, or ``None`` when stopped / cancelled / done — the
     pager makes no state change, so the caller decides what each exit means.
     ``page_size == 0`` prints every item without prompting and returns ``None``;
@@ -105,14 +117,25 @@ def paginate(
         return None
 
     last_page = (total - 1) // page_size
+    if last_page == 0 and not allow_select:
+        # Everything fits on one page: print it and return — no hint, no wait.
+        for index, item in enumerate(items, 1):
+            print(f"{index}. {render(item)}", file=output_stream)
+        return None
     page = 0
     try:
         while True:
             start = page * page_size
             for offset in range(start, min(start + page_size, total)):
                 print(f"{offset + 1}. {render(items[offset])}", file=output_stream)
-            print(_hint(allow_select, page >= last_page), file=output_stream)
+            hint = _hint(allow_select, page == 0, page >= last_page)
+            print(file=output_stream)
+            print(hint, file=output_stream)
+            print(file=output_stream)
+            print("choice: ", end="", file=output_stream)
+            output_stream.flush()
             line = input_stream.readline()
+            print(file=output_stream)  # close the prompt line after the input
             if line == "":  # EOF
                 return None
             line = line.strip()

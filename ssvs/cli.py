@@ -19,6 +19,7 @@ from .symlink import (
     shim_matches,
     validate_target,
 )
+from .pager import is_tty, paginate, resolve_page_size
 from .versions import list_versions
 
 
@@ -53,36 +54,96 @@ def _cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_use(args: argparse.Namespace) -> int:
-    """Activate a version by name or 1-based index: validate, flip, update, regenerate."""
-    config = load(args.program)
-    versions = list_versions(config.folder)
-    version = args.version
-    if version not in versions and version.isdigit():
-        if not versions:
-            raise SymlinkError(f"no versions under {config.folder}")
-        index = int(version)
-        if index < 1 or index > len(versions):
-            raise SymlinkError(
-                f"index '{version}' out of range (1-{len(versions)})"
-            )
-        version = versions[index - 1]
+def _activate(program: str, version: str) -> None:
+    """Validate the version's bin dir, flip the exposure, update config, regenerate init."""
+    config = load(program)
     version_dir = Path(config.folder) / version
     if not version_dir.is_dir():
-        raise SymlinkError(
-            f"version '{args.version}' not found under {config.folder}"
-        )
+        raise SymlinkError(f"version '{version}' not found under {config.folder}")
     bin_dir = Path(os.path.normpath(version_dir / config.bin_path))
     validate_target(bin_dir)
     if config.link_mode == "shim":
-        set_shim(args.program, bin_dir)
+        set_shim(program, bin_dir)
     else:
-        set_link(args.program, bin_dir)
+        set_link(program, bin_dir)
     config.current = version
-    save(args.program, config)
+    save(program, config)
     generate()
     print(f"exposed: {', '.join(list_executables(bin_dir))}")
+
+
+def _cancelled() -> int:
+    """Report a picker cancellation: exit 1, no state change."""
+    print("ssvs: cancelled", file=sys.stderr)
+    return 1
+
+
+def _use_non_tty(args: argparse.Namespace) -> int:
+    """Missing `use` args without a TTY: print the full list, then fail with advice."""
+    page_size = resolve_page_size(args.page_size, interactive=False)
+    if args.program is None:
+        paginate(_program_rows(), str, page_size=page_size)
+        raise ConfigError(
+            "pass program and version (interactive picker needs a terminal)"
+        )
+    config = load(args.program)
+    versions = list_versions(config.folder)
+    paginate(versions, _version_render(config), page_size=page_size)
+    raise ConfigError(
+        f"pass version for '{args.program}' (interactive picker needs a terminal)"
+    )
+
+
+def _use_interactive(args: argparse.Namespace) -> int:
+    """Program and/or version picker flow for missing `use` arguments."""
+    page_size = resolve_page_size(args.page_size, interactive=True)
+    program = args.program
+    if program is None:
+        programs = list_programs()
+        if not programs:
+            raise ConfigError("no programs registered")
+        picked = paginate(
+            programs, _program_row, page_size=page_size, allow_select=True
+        )
+        if picked is None:
+            return _cancelled()
+        program = picked
+    config = load(program)
+    versions = list_versions(config.folder)
+    if not versions:
+        raise SymlinkError(f"no versions under {config.folder}")
+    chosen = paginate(
+        versions, _version_render(config), page_size=page_size, allow_select=True
+    )
+    if chosen is None:
+        return _cancelled()
+    _activate(program, chosen)
     return 0
+
+
+def _cmd_use(args: argparse.Namespace) -> int:
+    """Activate a version: explicit name/index, or pickers when args are missing."""
+    if args.program is not None and args.version is not None:
+        # Paging never applies to the explicit path, but a negative --page-size
+        # is still rejected here so bad input fails loudly everywhere.
+        resolve_page_size(args.page_size, interactive=False)
+        config = load(args.program)
+        versions = list_versions(config.folder)
+        version = args.version
+        if version not in versions and version.isdigit():
+            if not versions:
+                raise SymlinkError(f"no versions under {config.folder}")
+            index = int(version)
+            if index < 1 or index > len(versions):
+                raise SymlinkError(
+                    f"index '{version}' out of range (1-{len(versions)})"
+                )
+            version = versions[index - 1]
+        _activate(args.program, version)
+        return 0
+    if not is_tty(sys.stdin):
+        return _use_non_tty(args)
+    return _use_interactive(args)
 
 
 def _cmd_unregister(args: argparse.Namespace) -> int:
@@ -98,13 +159,32 @@ def _cmd_unregister(args: argparse.Namespace) -> int:
     return 0
 
 
+def _program_row(program: str) -> str:
+    """`<program>: <current>` line for one program (`(none)` when unset)."""
+    current = load(program).current
+    return f"{program}: {current if current is not None else '(none)'}"
+
+
+def _program_rows() -> list[str]:
+    """`<program>: <current>` lines for every registered program."""
+    return [_program_row(program) for program in list_programs()]
+
+
+def _version_render(config: Config) -> Callable[[str], str]:
+    """Render a version name with the `(current)` marker for `config.current`."""
+
+    def render(version: str) -> str:
+        marker = " (current)" if version == config.current else ""
+        return f"{version}{marker}"
+
+    return render
+
+
 def _cmd_list(args: argparse.Namespace) -> int:
     """List all registered programs with their current version, or one program's versions."""
+    page_size = resolve_page_size(args.page_size, interactive=is_tty(sys.stdin))
     if args.program is None:
-        for program in list_programs():
-            config = load(program)
-            current = config.current if config.current is not None else "(none)"
-            print(f"{program}: {current}")
+        paginate(_program_rows(), str, page_size=page_size)
         return 0
     config = load(args.program)
     if not Path(config.folder).is_dir():
@@ -113,9 +193,8 @@ def _cmd_list(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 0
-    for index, version in enumerate(list_versions(config.folder), 1):
-        marker = " (current)" if version == config.current else ""
-        print(f"{index}. {version}{marker}")
+    versions = list_versions(config.folder)
+    paginate(versions, _version_render(config), page_size=page_size)
     return 0
 
 
@@ -175,8 +254,18 @@ def build_parser() -> argparse.ArgumentParser:
     init.set_defaults(handler=_cmd_init)
 
     use = sub.add_parser("use", help="activate a version for a program")
-    use.add_argument("program", help="program name")
-    use.add_argument("version", help="version directory to activate")
+    use.add_argument(
+        "program", nargs="?", help="program name (optional; picker prompts)"
+    )
+    use.add_argument(
+        "version", nargs="?", help="version to activate (optional; picker prompts)"
+    )
+    use.add_argument(
+        "--page-size",
+        type=int,
+        default=None,
+        help="pages of this many lines when picking (default: terminal height; 0 = off)",
+    )
     use.set_defaults(handler=_cmd_use)
 
     unregister = sub.add_parser(
@@ -189,6 +278,12 @@ def build_parser() -> argparse.ArgumentParser:
         "list", help="list programs and their versions"
     )
     list_parser.add_argument("program", nargs="?", help="program name (optional)")
+    list_parser.add_argument(
+        "--page-size",
+        type=int,
+        default=None,
+        help="pages of this many lines (default: terminal height; 0 = off)",
+    )
     list_parser.set_defaults(handler=_cmd_list)
 
     current_parser = sub.add_parser(
